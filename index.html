@@ -49,7 +49,9 @@ button.w{background:#fff}button.r{background:var(--r)}button:disabled{opacity:.4
 <div id="lobby" class="screen" hidden>
   <p>کد اتاق</p><div class="code" id="room"></div>
   <p id="lobbyText"></p>
-  <button id="pick">ثبت رنگ لباس حریف</button>
+  <p id="aiText" role="status"></p>
+  <button id="retry" class="w" hidden>دوباره بارگیری تشخیص انسان</button>
+  <button id="pick" class="w">روش دیگر: تشخیص با رنگ لباس</button>
   <button id="start" hidden disabled>شروع مسابقه</button>
   <button class="r leave">خروج</button>
 </div>
@@ -109,7 +111,7 @@ function leave(why){
   clearInterval(loop);loop=null;
   const p=peer;peer=conn=call=state=target=null;if(p)p.destroy();
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
-  lastShot=0;lastHp=R.hp;$("peer").srcObject=null;
+  lastShot=0;lastHp=R.hp;$("peer").srcObject=null;person={at:0,hit:false};
   show("menu");$("info").textContent=why||"";$("create").disabled=$("join").disabled=false;
 }
 async function begin(host,code){
@@ -130,7 +132,7 @@ async function begin(host,code){
     wire(peer.connect("realstrike-v1-"+code,{reliable:true}));
     call=peer.call("realstrike-v1-"+code,stream);video(call);
   });
-  lastSeen=Date.now();loop=setInterval(tick,100);
+  lastSeen=Date.now();loop=setInterval(tick,100);if(target===null)loadAI();
 }
 function video(c){c.on("stream",s=>{$("peer").srcObject=s;$("peer").play().catch(()=>{})})}
 function wire(c){
@@ -175,11 +177,11 @@ function tick(){
   const now=performance.now(),dt=(now-last)/1000;last=now;
   if(conn&&conn.open){
     if(Date.now()-lastSeen>8000){leave("اتصال حریف قطع شد.");return}
-    if(isHost){advance(Math.min(dt,1));conn.send({t:"state",s:state})}
-    else{conn.send({t:"ping"});if(target&&state&&!state.p[1].ready)conn.send({t:"ready"})}
+    if(isHost){if(isReady())state.p[0].ready=true;advance(Math.min(dt,1));conn.send({t:"state",s:state})}
+    else{conn.send({t:"ping"});if(isReady()&&state&&!state.p[1].ready)conn.send({t:"ready"})}
     refresh();
   }else if(!isHost&&Date.now()-lastSeen>15000){leave("وصل نشد. کد و انترنت را بررسی کنید. هر دو روی یک Wi-Fi باشید.");return}
-  if(!$("hud").hidden)$("aim").classList.toggle("on",sees());
+  if(!$("hud").hidden){if(target===null){detect();$("aim").classList.toggle("on",onPerson())}else $("aim").classList.toggle("on",seesColor())}
 }
 const send=m=>{if(isHost)act(0,m);else if(conn&&conn.open)conn.send(m)};
 /* ---------- colour targeting ---------- */
@@ -201,18 +203,64 @@ function hsv(r,g,b){
 }
 const near=(a,b)=>Math.min(Math.abs(a-b),360-Math.abs(a-b))<=18;
 const vivid=p=>p[1]>.4&&p[2]>.2;
-function sees(){
+function seesColor(){
   if(target===null)return false;const s=sample(60);
   return s.length>0&&s.filter(p=>vivid(p)&&near(p[0],target)).length/s.length>.25;
 }
 function takeColor(){
   const s=sample(60).filter(vivid);
-  if(s.length<400){$("take").textContent="رنگ واضح نیست. دوباره کوشش کنید";return}
+  if(s.length<250){$("take").textContent="رنگ واضح نیست. دوباره کوشش کنید";return}
   const bins=new Array(36).fill(0);for(const p of s)bins[Math.floor(p[0]/10)%36]++;
   target=bins.indexOf(Math.max(...bins))*10+5;
   if(isHost)state.p[0].ready=true;else send({t:"ready"});
+  $("recolor").textContent="AUTO";
   show(state&&state.phase==="run"?"hud":"lobby");refresh();
 }
+/* ---------- automatic person detection (MoveNet) ---------- */
+const CDN="https://cdn.jsdelivr.net/npm/";
+const small=document.createElement("canvas");small.width=small.height=192;
+const sctx=small.getContext("2d",{willReadFrequently:true});
+let model=null,loading=false,busy=null,person={at:0,hit:false};
+const isReady=()=>target!==null||model!==null;
+const script=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no()};document.head.appendChild(e)});
+async function loadAI(){
+  if(model||loading)return;loading=true;$("retry").hidden=true;
+  $("aiText").textContent="در حال بارگیری تشخیص انسان (حدود ۶ مگابایت، بار اول کمی طول می‌کشد)...";
+  try{
+    if(!window.tf)await script(CDN+"@tensorflow/tfjs@4.22.0/dist/tf.min.js");
+    await tf.ready();
+    const m=await tf.loadGraphModel(CDN+"@vladmandic/human-models@3.0.4/models/movenet-lightning.json");
+    const zero=tf.zeros([1,192,192,3],"int32"),out=m.execute(zero);await out.data();tf.dispose([zero,out]);
+    model=m;$("aiText").textContent="تشخیص انسان آماده است. ثبت لباس لازم نیست.";
+  }catch(e){
+    $("aiText").textContent="تشخیص انسان بارگیری نشد. دوباره کوشش کنید یا روش رنگ را بزنید.";$("retry").hidden=false;
+  }
+  loading=false;
+}
+/* Is the centre of the screen inside a detected body? */
+function detect(){
+  if(busy)return busy;
+  const v=$("cam");if(!model||!v.videoWidth)return Promise.resolve(false);
+  busy=(async()=>{
+    const scale=Math.max(innerWidth/v.videoWidth,innerHeight/v.videoHeight),w=innerWidth/scale,h=innerHeight/scale;
+    const k=192/Math.max(w,h),dw=w*k,dh=h*k;
+    sctx.fillStyle="#000";sctx.fillRect(0,0,192,192);
+    sctx.drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,(192-dw)/2,(192-dh)/2,dw,dh);
+    const input=tf.tidy(()=>tf.browser.fromPixels(small).expandDims(0).toInt()),out=model.execute(input);
+    const d=await out.data();tf.dispose([input,out]);
+    const xs=[],ys=[];
+    for(const i of [0,1,2,3,4,5,6,11,12,13,14])if(d[i*3+2]>.3){ys.push(d[i*3]);xs.push(d[i*3+1])}
+    let hit=false;
+    if(xs.length>=3){
+      const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys),pad=Math.max(r-l,b-t)*.12;
+      hit=l-pad<=.5&&r+pad>=.5&&t-pad<=.5&&b+pad>=.5;
+    }
+    person={at:performance.now(),hit,points:xs.length};return hit;
+  })().catch(()=>false).finally(()=>busy=null);
+  return busy;
+}
+const onPerson=()=>person.hit&&performance.now()-person.at<700;
+
 /* ---------- view ---------- */
 let picking=false;
 function refresh(){
@@ -222,7 +270,7 @@ function refresh(){
   if(state.phase==="lobby"){
     show("lobby");
     $("lobbyText").textContent=!(conn&&conn.open)?"کد را به دوست‌تان بدهید.":
-      "حریف وصل شد. "+(me.ready?"رنگ شما ثبت شد. ":"رنگ لباس حریف را ثبت کنید. ")+(foe.ready?"حریف آماده است.":"منتظر حریف...");
+      "حریف وصل شد. "+(me.ready?"شما آماده‌اید. ":"کمی صبر کنید تا تشخیص آماده شود. ")+(foe.ready?"حریف آماده است.":"منتظر حریف...");
     $("start").disabled=!(conn&&conn.open&&me.ready&&foe.ready);
     return;
   }
@@ -247,11 +295,13 @@ function refresh(){
     $("flash").style.opacity=.5;setTimeout(()=>$("flash").style.opacity=0,150)}
   lastHp=me.hp;
 }
-function shoot(){
+async function shoot(){
   if(!state||state.phase!=="run")return;const me=state.p[isHost?0:1];
   if(me.dead>0||me.reload>0||me.ammo<=0)return;
   if(shoot.at&&performance.now()-shoot.at<R.fire*1000)return;shoot.at=performance.now();
-  beep(900,.12);send({t:"fire",hit:sees()});
+  beep(900,.12);
+  const room=peer,hit=target===null?await detect():seesColor();
+  if(peer===room)send({t:"fire",hit});
 }
 function start(){
   const ready=state.p.map(p=>p.ready);
@@ -265,7 +315,9 @@ $("join").onclick=()=>{
   begin(false,code);
 };
 const openPicker=()=>{$("take").textContent="همین رنگ است";show("picker")};
-$("pick").onclick=$("recolor").onclick=openPicker;
+$("pick").onclick=openPicker;
+$("retry").onclick=loadAI;
+$("recolor").onclick=()=>{if(target===null)openPicker();else{target=null;$("recolor").textContent="COLOR";loadAI()}};
 $("take").onclick=takeColor;
 $("start").onclick=$("again").onclick=start;
 $("fire").onpointerdown=shoot;
