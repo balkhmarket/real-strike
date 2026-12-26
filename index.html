@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>REAL STRIKE</title>
+<style>
+:root{--c:#19d9ff;--r:#ff3b4d;--a:#ffbf1a;--bg:#07121f}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:#fff;font-family:system-ui,Tahoma,sans-serif;touch-action:manipulation}
+video#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:safe center;padding:20px;overflow:auto;background:rgba(7,18,31,.9)}
+h1{color:var(--c);letter-spacing:3px;direction:ltr}
+p{max-width:340px;text-align:center;line-height:1.8;font-size:15px}
+input,button{font:inherit;border:0;border-radius:10px;padding:13px;width:100%;max-width:320px;text-align:center}
+input{user-select:text;-webkit-user-select:text;color:#000}
+button{background:var(--c);color:#000;font-weight:700}
+button.w{background:#fff}button.r{background:var(--r)}button:disabled{opacity:.4}
+.code{font-size:44px;letter-spacing:8px;direction:ltr;user-select:text;-webkit-user-select:text}
+#hud{position:fixed;inset:0;direction:ltr}
+#top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:rgba(7,18,31,.75);font-weight:700}
+#hp{position:absolute;top:calc(env(safe-area-inset-top) + 52px);left:12px;text-shadow:0 0 4px #000;line-height:1.7;font-size:18px}
+#peer{position:absolute;top:calc(env(safe-area-inset-top) + 52px);right:12px;width:96px;height:128px;object-fit:cover;border:2px solid var(--r);border-radius:8px;background:#000}
+#aim{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px;border:2px solid var(--c);border-radius:50%}
+#aim:after{content:"";position:absolute;left:31px;top:31px;width:4px;height:4px;background:var(--c);border-radius:2px}
+#aim.on{border-color:var(--r);border-width:4px}
+#msg{position:absolute;top:58%;width:100%;text-align:center;font-size:22px;font-weight:700;text-shadow:0 0 5px #000;direction:rtl}
+#bottom{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;justify-content:space-between;align-items:flex-end}
+#left{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:52%}
+#left button{padding:12px 4px;font-size:13px}
+#ammo{grid-column:1/3;font-size:22px;font-weight:700;text-shadow:0 0 4px #000}
+#fire{width:118px;height:118px;border-radius:50%;background:var(--r);font-size:22px;touch-action:none}
+#flash{position:absolute;inset:0;background:var(--r);opacity:0;pointer-events:none;transition:opacity .25s}
+</style>
+</head>
+<body>
+<video id="cam" playsinline autoplay muted></video>
+
+<div id="menu" class="screen">
+  <h1>REAL STRIKE</h1>
+  <p>ایستاده یا آهسته بازی کنید و ندوید. بعد از وصل‌شدن، تصویر دوربین شما (بدون صدا) به حریف فرستاده می‌شود. فقط با کسی بازی کنید که می‌شناسید.</p>
+  <button id="create">ساختن اتاق (با دوربین)</button>
+  <input id="code" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی اتاق">
+  <button id="join" class="w">وصل‌شدن به اتاق</button>
+  <p id="info" role="status"></p>
+</div>
+
+<div id="lobby" class="screen" hidden>
+  <p>کد اتاق</p><div class="code" id="room"></div>
+  <p id="lobbyText"></p>
+  <button id="pick">ثبت رنگ لباس حریف</button>
+  <button id="start" hidden disabled>شروع مسابقه</button>
+  <button class="r leave">خروج</button>
+</div>
+
+<div id="picker" class="screen" hidden style="background:transparent;justify-content:flex-end">
+  <div id="aimPick" style="position:fixed;left:50%;top:50%;width:60px;height:60px;margin:-30px;border:3px solid #fff;border-radius:50%"></div>
+  <p style="background:var(--bg);padding:8px;border-radius:8px">دایره را روی لباس رنگه‌ی حریف (سرخ، سبز، آبی یا زرد) بگیرید.</p>
+  <button id="take">همین رنگ است</button>
+</div>
+
+<div id="hud" hidden>
+  <div id="flash"></div>
+  <div id="top"><span>REAL STRIKE</span><span id="time">3:00</span><span id="link">● 2P</span></div>
+  <div id="hp"></div>
+  <video id="peer" playsinline autoplay muted></video>
+  <div id="aim"></div>
+  <div id="msg" role="status"></div>
+  <div id="bottom">
+    <div id="left">
+      <div id="ammo"></div>
+      <button id="reload" class="w">RELOAD</button>
+      <button id="shield" style="background:var(--a)">SHIELD</button>
+      <button id="recolor" class="w">COLOR</button>
+      <button class="r leave">EXIT</button>
+    </div>
+    <button id="fire">FIRE</button>
+  </div>
+</div>
+
+<div id="end" class="screen" hidden>
+  <h1 id="result"></h1><p id="score"></p>
+  <button id="again">بازی دوباره</button>
+  <button class="w leave">خروج</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const R={match:180,respawn:5,hp:100,damage:20,mag:12,reload:1.6,fire:.35,shield:2,cool:10};
+const fresh=()=>({hp:R.hp,ammo:R.mag,kills:0,shield:0,cool:0,reload:0,wait:0,dead:0,ready:false,shot:0,result:""});
+let peer,conn,call,stream,isHost=false,state=null,target=null,lastShot=0,lastHp=R.hp,lastSeen=0,loop=null,audio;
+
+function show(name){for(const n of ["menu","lobby","picker","hud","end"])$(n).hidden=n!==name}
+function beep(f,d,type="square"){
+  if(!audio)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/4,t+d);
+  g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(audio.destination);o.start();o.stop(t+d);
+}
+async function camera(){
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(!stream)stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:640},height:{ideal:480}},audio:false});
+  $("cam").srcObject=stream;await $("cam").play();
+}
+function leave(why){
+  clearInterval(loop);loop=null;
+  const p=peer;peer=conn=call=state=target=null;if(p)p.destroy();
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  lastShot=0;lastHp=R.hp;$("peer").srcObject=null;
+  show("menu");$("info").textContent=why||"";$("create").disabled=$("join").disabled=false;
+}
+async function begin(host,code){
+  $("create").disabled=$("join").disabled=true;$("info").textContent="در حال آماده‌سازی...";
+  if(!window.Peer){leave("برنامه‌ی اتصال بارگیری نشد. انترنت را بررسی کنید.");return}
+  try{await camera()}catch(e){leave("دوربین باز نشد. لینک را در Chrome یا Safari باز کنید و اجازه‌ی دوربین بدهید.");return}
+  isHost=host;$("room").textContent=code;$("lobbyText").textContent="در حال وصل‌شدن...";
+  $("start").hidden=!host;show("lobby");
+  peer=host?new Peer("realstrike-v1-"+code):new Peer();
+  const mine=peer;
+  peer.on("error",e=>{if(mine!==peer)return;
+    leave(e.type==="peer-unavailable"?"اتاقی با این کد پیدا نشد.":e.type==="unavailable-id"?"کد تکراری بود. دوباره بسازید.":"خطای اتصال: "+e.type)});
+  if(host){
+    state={phase:"lobby",time:R.match,p:[fresh(),fresh()]};
+    peer.on("connection",c=>{if(conn){c.on("open",()=>c.close());return}wire(c)});
+    peer.on("call",c=>{if(!conn||c.peer!==conn.peer||call){c.close();return}call=c;c.answer(stream);video(c)});
+  }else peer.on("open",()=>{
+    wire(peer.connect("realstrike-v1-"+code,{reliable:true}));
+    call=peer.call("realstrike-v1-"+code,stream);video(call);
+  });
+  lastSeen=Date.now();loop=setInterval(tick,100);
+}
+function video(c){c.on("stream",s=>{$("peer").srcObject=s;$("peer").play().catch(()=>{})})}
+function wire(c){
+  conn=c;
+  c.on("open",()=>{lastSeen=Date.now();refresh()});
+  c.on("data",m=>{
+    if(c!==conn||!m)return;lastSeen=Date.now();
+    if(isHost)act(1,m);else if(m.t==="state"){state=m.s;refresh()}
+  });
+  c.on("close",()=>{if(c===conn)leave("اتصال حریف قطع شد.")});
+}
+/* ---------- host: all rules live here ---------- */
+function act(i,m){
+  if(!state)return;const me=state.p[i],foe=state.p[1-i];
+  if(m.t==="ready"){me.ready=true}
+  if(state.phase!=="run"||me.dead>0)return refresh();
+  if(m.t==="fire"){
+    if(me.reload>0||me.ammo<=0||me.wait>.1)return;
+    me.ammo--;me.wait+=R.fire;me.shot++;me.result="miss";
+    if(m.hit===true&&foe.dead<=0){
+      if(foe.shield>0)me.result="blocked";
+      else{foe.hp=Math.max(0,foe.hp-R.damage);me.result="hit";
+        if(foe.hp===0){foe.dead=R.respawn;foe.reload=0;me.kills++;me.result="kill"}}
+    }
+  }
+  if(m.t==="reload"&&me.reload<=0&&me.ammo<R.mag)me.reload=R.reload;
+  if(m.t==="shield"&&me.cool<=0){me.shield=R.shield;me.cool=R.cool}
+  refresh();
+}
+function advance(dt){
+  if(state.phase!=="run")return;
+  state.time=Math.max(0,state.time-dt);
+  for(const p of state.p){
+    p.wait=Math.max(0,p.wait-dt);p.shield=Math.max(0,p.shield-dt);p.cool=Math.max(0,p.cool-dt);
+    if(p.reload>0&&(p.reload-=dt)<=0){p.reload=0;p.ammo=R.mag}
+    if(p.dead>0&&(p.dead-=dt)<=0){p.dead=0;p.hp=R.hp;p.ammo=R.mag}
+  }
+  if(state.time===0)state.phase="end";
+}
+let last=performance.now();
+function tick(){
+  const now=performance.now(),dt=(now-last)/1000;last=now;
+  if(conn&&conn.open){
+    if(Date.now()-lastSeen>8000){leave("اتصال حریف قطع شد.");return}
+    if(isHost){advance(Math.min(dt,1));conn.send({t:"state",s:state})}
+    else{conn.send({t:"ping"});if(target&&state&&!state.p[1].ready)conn.send({t:"ready"})}
+    refresh();
+  }else if(!isHost&&Date.now()-lastSeen>15000){leave("وصل نشد. کد و انترنت را بررسی کنید. هر دو روی یک Wi-Fi باشید.");return}
+  if(!$("hud").hidden)$("aim").classList.toggle("on",sees());
+}
+const send=m=>{if(isHost)act(0,m);else if(conn&&conn.open)conn.send(m)};
+/* ---------- colour targeting ---------- */
+const canvas=document.createElement("canvas");canvas.width=canvas.height=40;
+const ctx=canvas.getContext("2d",{willReadFrequently:true});
+function sample(px){ // pixels of the video under a centred circle px screen-pixels wide
+  const v=$("cam");if(!v.videoWidth)return [];
+  const scale=Math.max(innerWidth/v.videoWidth,innerHeight/v.videoHeight),s=px/scale;
+  ctx.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,40,40);
+  const d=ctx.getImageData(0,0,40,40).data,out=[];
+  for(let y=0;y<40;y++)for(let x=0;x<40;x++)if((x-19.5)**2+(y-19.5)**2<=400){
+    const i=(y*40+x)*4;out.push(hsv(d[i],d[i+1],d[i+2]))}
+  return out;
+}
+function hsv(r,g,b){
+  const max=Math.max(r,g,b),d=max-Math.min(r,g,b);let h=0;
+  if(d)h=max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4;
+  return [h*60,max?d/max:0,max/255];
+}
+const near=(a,b)=>Math.min(Math.abs(a-b),360-Math.abs(a-b))<=18;
+const vivid=p=>p[1]>.4&&p[2]>.2;
+function sees(){
+  if(target===null)return false;const s=sample(60);
+  return s.length>0&&s.filter(p=>vivid(p)&&near(p[0],target)).length/s.length>.25;
+}
+function takeColor(){
+  const s=sample(60).filter(vivid);
+  if(s.length<400){$("take").textContent="رنگ واضح نیست. دوباره کوشش کنید";return}
+  const bins=new Array(36).fill(0);for(const p of s)bins[Math.floor(p[0]/10)%36]++;
+  target=bins.indexOf(Math.max(...bins))*10+5;
+  if(isHost)state.p[0].ready=true;else send({t:"ready"});
+  show(state&&state.phase==="run"?"hud":"lobby");refresh();
+}
+/* ---------- view ---------- */
+let picking=false;
+function refresh(){
+  if(!state||!peer)return;
+  const i=isHost?0:1,me=state.p[i],foe=state.p[1-i];
+  if(!$("picker").hidden)return;
+  if(state.phase==="lobby"){
+    show("lobby");
+    $("lobbyText").textContent=!(conn&&conn.open)?"کد را به دوست‌تان بدهید.":
+      "حریف وصل شد. "+(me.ready?"رنگ شما ثبت شد. ":"رنگ لباس حریف را ثبت کنید. ")+(foe.ready?"حریف آماده است.":"منتظر حریف...");
+    $("start").disabled=!(conn&&conn.open&&me.ready&&foe.ready);
+    return;
+  }
+  if(state.phase==="end"){
+    show("end");
+    $("result").textContent=me.kills>foe.kills?"VICTORY":me.kills<foe.kills?"DEFEAT":"DRAW";
+    $("score").textContent="شما "+me.kills+" — حریف "+foe.kills;
+    $("again").hidden=!isHost;return;
+  }
+  show("hud");
+  const t=Math.ceil(state.time);$("time").textContent=Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+  $("hp").textContent="HP "+me.hp+(me.shield>0?" 🛡":"")+"  |  ENEMY "+foe.hp+(foe.shield>0?" 🛡":"");
+  $("ammo").textContent=me.reload>0?"RELOADING...":"PISTOL "+me.ammo+"/"+R.mag;
+  $("shield").textContent=me.cool>0?"SHIELD "+Math.ceil(me.cool):"SHIELD";
+  if(me.shot!==lastShot){lastShot=me.shot;
+    $("msg").textContent={hit:"خورد!",kill:"حریف حذف شد!",blocked:"سپر دفاع کرد",miss:""}[me.result]||"";
+    if(me.result==="hit"||me.result==="kill")beep(1500,.1,"sine");
+    clearTimeout(refresh.t);refresh.t=setTimeout(()=>$("msg").textContent="",800);
+  }
+  if(me.dead>0)$("msg").textContent="حذف شدید. برگشت در "+Math.ceil(me.dead);
+  if(me.hp<lastHp){beep(200,.3,"sawtooth");if(navigator.vibrate)navigator.vibrate(150);
+    $("flash").style.opacity=.5;setTimeout(()=>$("flash").style.opacity=0,150)}
+  lastHp=me.hp;
+}
+function shoot(){
+  if(!state||state.phase!=="run")return;const me=state.p[isHost?0:1];
+  if(me.dead>0||me.reload>0||me.ammo<=0)return;
+  if(shoot.at&&performance.now()-shoot.at<R.fire*1000)return;shoot.at=performance.now();
+  beep(900,.12);send({t:"fire",hit:sees()});
+}
+function start(){
+  const ready=state.p.map(p=>p.ready);
+  state={phase:"run",time:R.match,p:[fresh(),fresh()]};state.p.forEach((p,i)=>p.ready=ready[i]);
+  lastShot=0;lastHp=R.hp;$("msg").textContent="";refresh();
+}
+$("create").onclick=()=>begin(true,String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000));
+$("join").onclick=()=>{
+  const code=$("code").value.replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).trim();
+  if(!/^\d{6}$/.test(code)){$("info").textContent="کد ۶ رقمی را وارد کنید.";return}
+  begin(false,code);
+};
+const openPicker=()=>{$("take").textContent="همین رنگ است";show("picker")};
+$("pick").onclick=$("recolor").onclick=openPicker;
+$("take").onclick=takeColor;
+$("start").onclick=$("again").onclick=start;
+$("fire").onpointerdown=shoot;
+$("reload").onclick=()=>{send({t:"reload"});beep(400,.2,"triangle")};
+$("shield").onclick=()=>send({t:"shield"});
+document.querySelectorAll(".leave").forEach(b=>b.onclick=()=>leave());
+addEventListener("pagehide",()=>{if(peer)peer.destroy()});
+</script>
+</body>
+</html>
